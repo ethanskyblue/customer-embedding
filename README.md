@@ -3,12 +3,14 @@
 ```
 customer-embedding/
 ├── .github/workflows/
-│   └── recompute-segments.yml  ← 매달 1일 자동으로 클러스터링을 재실행하는 GitHub Actions
+│   ├── recompute-segments.yml  ← 매달 1일 자동으로 클러스터링을 재실행하는 GitHub Actions
+│   └── load-graph.yml          ← 버튼 한 번(수동)으로 data/graph CSV를 Neo4j에 적재하는 GitHub Actions
 ├── scripts/
 │   ├── run_clustering.py       ← 노트북의 임베딩·클러스터링 로직을 무인 실행용으로 옮긴 배치 스크립트
 │   ├── backfill_trends.py      ← 실제 스냅샷이 쌓이기 전, 과거 매출 데이터로 추이를 근사 채우는 스크립트
 │   ├── export_graph_csvs.py    ← xlsx(세션·이벤트·동시조회 시트 포함)에서 Neo4j 적재용 CSV를 뽑는 스크립트
-│   ├── import_to_neo4j.cypher  ← 위 CSV를 Neo4j Aura에 적재하는 Cypher 스크립트
+│   ├── import_to_neo4j.cypher  ← 위 CSV를 Neo4j Aura Query 화면에서 직접 적재하는 Cypher 스크립트(수동)
+│   ├── load_graph.py           ← 같은 적재를 Python으로 실행(GitHub Actions/로컬). 적재 후 개수 검증 포함
 │   └── requirements.txt
 ├── data/
 │   ├── customer_embedding_training_data_2000_segmented.xlsx   ← 원본 학습용 데이터 (합성 데이터)
@@ -112,6 +114,12 @@ git add data/graph/ && git commit -m "Update graph CSVs" && git push
 ```
 그다음 GitHub에 올라간 CSV 경로를 참조하는 `scripts/import_to_neo4j.cypher`를 Neo4j Aura Query 화면에
 구간별로 붙여넣어 실행합니다 (저장소 계정/이름이 다르면 파일 안의 GitHub raw URL만 바꿔주면 됩니다).
+
+**또는 GitHub Actions로 적재 (Neo4j 인스턴스를 새로 만든 경우 권장)**
+저장소 Settings → Secrets and variables → Actions → *Repository secrets*에 `NEO4J_URI`, `NEO4J_USER`,
+`NEO4J_PASSWORD`(선택: `NEO4J_DATABASE`)를 등록한 뒤, Actions 탭의 "Load graph to Neo4j"를 Run workflow로
+실행합니다. 로컬에서는 같은 환경변수를 설정하고 `python scripts/load_graph.py`를 실행하면 됩니다
+(`--dry-run`은 접속 없이 CSV 행 수만 확인).
 
 이 CSV들에는 '구매이력' 시트의 월매출 12개월치·매출 증감률이 Customer 노드 속성으로,
 '카테고리_동시조회_매트릭스'·'상품_동시조회_TOP쌍' 시트가 `CO_VIEWED_WITH` 관계로 그대로 반영됩니다 —

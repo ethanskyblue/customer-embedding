@@ -1,0 +1,61 @@
+name: Load graph to Neo4j
+
+# 수동 실행 전용입니다 (Actions 탭 → "Load graph to Neo4j" → Run workflow).
+# Neo4j 인스턴스를 새로 만든 뒤, 아래 Secrets를 등록하고 이 워크플로를 한 번 실행하면 그래프가 채워집니다.
+#
+# 필요한 저장소 Secrets (Settings → Secrets and variables → Actions → New repository secret)
+#   NEO4J_URI        예: neo4j+s://xxxxxxxx.databases.neo4j.io
+#   NEO4J_USER       보통 neo4j
+#   NEO4J_PASSWORD   인스턴스 생성 때 한 번만 보여주는 비밀번호
+#   NEO4J_DATABASE   (선택) 기본값 neo4j. Aura Free는 보통 neo4j 입니다.
+
+on:
+  workflow_dispatch:
+    inputs:
+      regenerate_csv:
+        description: "적재 전에 xlsx에서 data/graph/*.csv 를 다시 생성 (생성된 CSV는 이 실행 안에서만 쓰이고 커밋되지 않음)"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Neo4j에 접속하지 않고 CSV 행 수만 확인"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-graph
+  cancel-in-progress: false
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install neo4j pandas openpyxl
+
+      - name: Regenerate CSVs from xlsx (optional)
+        if: ${{ inputs.regenerate_csv }}
+        run: python scripts/export_graph_csvs.py
+
+      - name: Load graph
+        env:
+          NEO4J_URI: ${{ secrets.NEO4J_URI }}
+          NEO4J_USER: ${{ secrets.NEO4J_USER }}
+          NEO4J_PASSWORD: ${{ secrets.NEO4J_PASSWORD }}
+          NEO4J_DATABASE: ${{ secrets.NEO4J_DATABASE }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            python scripts/load_graph.py --dry-run
+          else
+            python scripts/load_graph.py
+          fi
