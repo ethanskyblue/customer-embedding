@@ -17,7 +17,7 @@ CREATE CONSTRAINT category_name IF NOT EXISTS FOR (k:Category) REQUIRE k.categor
 
 // ---------- 1. 노드 생성 ----------
 
-// Customer: 이번에 추가된 월매출 12개월치 + 매출 증감률을 속성으로 반영
+// Customer: 이번에 추가된 월매출(2025-07~2026-11, 17개월; 2026-11은 15일분) + 매출 증감률을 속성으로 반영
 // (구매이력 시트의 월매출_YYYY-MM_원 컬럼이 revenue_YYYY_MM 속성으로 들어갑니다)
 LOAD CSV WITH HEADERS FROM 'https://raw.githubusercontent.com/ethanskyblue/customer-embedding/main/data/graph/nodes_customers.csv' AS row
 CALL (row) {
@@ -35,7 +35,12 @@ CALL (row) {
       c.revenue_2026_03 = toInteger(row.revenue_2026_03),
       c.revenue_2026_04 = toInteger(row.revenue_2026_04),
       c.revenue_2026_05 = toInteger(row.revenue_2026_05),
-      c.revenue_2026_06 = toInteger(row.revenue_2026_06)
+      c.revenue_2026_06 = toInteger(row.revenue_2026_06),
+      c.revenue_2026_07 = toInteger(row.revenue_2026_07),
+      c.revenue_2026_08 = toInteger(row.revenue_2026_08),
+      c.revenue_2026_09 = toInteger(row.revenue_2026_09),
+      c.revenue_2026_10 = toInteger(row.revenue_2026_10),
+      c.revenue_2026_11 = toInteger(row.revenue_2026_11)
 } IN TRANSACTIONS OF 1000 ROWS;
 
 LOAD CSV WITH HEADERS FROM 'https://raw.githubusercontent.com/ethanskyblue/customer-embedding/main/data/graph/nodes_sessions.csv' AS row
@@ -133,4 +138,4 @@ MATCH (n) RETURN labels(n)[0] AS 노드타입, count(*) AS 개수 ORDER BY 개�
 MATCH ()-[r]->() RETURN type(r) AS 관계타입, count(*) AS 개수 ORDER BY 개수 DESC;
 
 // 신규 반영 확인: 특정 고객의 월매출 이력이 잘 들어갔는지
-// MATCH (c:Customer {customerId:'CUST00001'}) RETURN c.revenue_2026_06, c.salesGrowthPct;
+// MATCH (c:Customer {customerId:'CUST00001'}) RETURN c.revenue_2026_11, c.salesGrowthPct;

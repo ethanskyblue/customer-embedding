@@ -10,6 +10,8 @@ customer-embedding/
 │   ├── backfill_trends.py      ← 실제 스냅샷이 쌓이기 전, 과거 매출 데이터로 추이를 근사 채우는 스크립트
 │   ├── export_graph_csvs.py    ← xlsx(세션·이벤트·동시조회 시트 포함)에서 Neo4j 적재용 CSV를 뽑는 스크립트
 │   ├── import_to_neo4j.cypher  ← 위 CSV를 Neo4j Aura Query 화면에서 직접 적재하는 Cypher 스크립트(수동)
+│   ├── extend_purchase_data.py ← (1회성) 구매이력을 2026-11-15까지 확장
+│   ├── extend_behavior_data.py ← (1회성) 세션·이벤트·SNS·동시조회를 2026-11-15까지 확장
 │   ├── load_graph.py           ← 같은 적재를 Python으로 실행(GitHub Actions/로컬). 적재 후 개수 검증 포함
 │   └── requirements.txt
 ├── data/
@@ -121,7 +123,7 @@ git add data/graph/ && git commit -m "Update graph CSVs" && git push
 실행합니다. 로컬에서는 같은 환경변수를 설정하고 `python scripts/load_graph.py`를 실행하면 됩니다
 (`--dry-run`은 접속 없이 CSV 행 수만 확인).
 
-이 CSV들에는 '구매이력' 시트의 월매출 12개월치·매출 증감률이 Customer 노드 속성으로,
+이 CSV들에는 '구매이력' 시트의 월매출(2025-07~2026-11, 17개월)·매출 증감률이 Customer 노드 속성으로,
 '카테고리_동시조회_매트릭스'·'상품_동시조회_TOP쌍' 시트가 `CO_VIEWED_WITH` 관계로 그대로 반영됩니다 —
 `backend/graph.js`의 코디 추천 API(`/api/v1/products/:id/coordination`)가 바로 이 관계를 씁니다
 (예전에는 이벤트 로그에서 매번 재계산했는데, 이제는 xlsx 시트 값을 그대로 신뢰하는 방식으로 바뀌어

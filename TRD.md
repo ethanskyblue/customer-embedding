@@ -208,12 +208,12 @@ mock 함수들은 **최소 placeholder**만 반환한다 — 실제 콘텐츠(�
 ```
 
 ### 5.4 `data/graph/*.csv` (파이프라인 B 산출물, Neo4j 적재용)
-노드: `nodes_customers.csv`(월매출 12개월 속성 포함, 2,000행), `nodes_sessions.csv`(4,906행),
+노드: `nodes_customers.csv`(월매출 17개월(2025-07~2026-11) 속성 포함, 2,000행), `nodes_sessions.csv`(22,920행),
 `nodes_products.csv`(180행), `nodes_categories.csv`(12행), `nodes_devices.csv`(3행),
 `nodes_exitevents.csv`(8행)
-관계: `rel_has_session.csv`(4,906행), `rel_used_device.csv`(4,906행), `rel_ended_at.csv`
-(4,906행), `rel_viewed.csv`(12,228행), `rel_belongs_to.csv`(180행),
-`rel_category_cooccurrence.csv`(62행), `rel_product_cooccurrence.csv`(3,568행)
+관계: `rel_has_session.csv`(22,920행), `rel_used_device.csv`(22,920행), `rel_ended_at.csv`
+(22,920행), `rel_viewed.csv`(59,181행), `rel_belongs_to.csv`(180행),
+`rel_category_cooccurrence.csv`(65행), `rel_product_cooccurrence.csv`(6,402행)
 
 ### 5.5 캠페인 발송 로그
 ```ts
@@ -231,7 +231,7 @@ mock 함수들은 **최소 placeholder**만 반환한다 — 실제 콘텐츠(�
 ## 6. 배치 자동화 (파이프라인 A)
 
 ### 6.1 `scripts/run_clustering.py`
-- 실행 시점(wall-clock)이 아니라 **`DATA_REFERENCE_DATE`(고정값, 2026-07-03)**를 기준으로
+- 실행 시점(wall-clock)이 아니라 **`DATA_REFERENCE_DATE`(고정값, 2026-11-15)**를 기준으로
   최근성(recency)을 계산한다. 입력 xlsx의 `최근_구매시점`이 이 기준일에 맞춰 생성된 정적
   데이터이므로, 매번 실행 시점을 기준으로 계산하면 데이터의 실제 의미와 어긋나기 때문이다.
 - `RUN_MONTH`(스냅샷 파일명)는 반대로 **실제 실행 시점**을 그대로 쓴다.
@@ -294,8 +294,8 @@ scripts/import_to_neo4j.cypher → Neo4j Aura Query 화면에서 구간별 수�
 ### 7.3 실측 규모 (2026-09 기준)
 | 구분 | 개수 |
 |---|---|
-| 노드 합계 | **7,109개** (Customer 2,000 · Session 4,906 · Product 180 · Category 12 · ExitEvent 8 · Device 3) |
-| 관계 합계 | **30,756개** (VIEWED 12,228 · HAS_SESSION/USED_DEVICE/ENDED_AT 각 4,906 · CO_VIEWED_WITH(상품) 3,568 · BELONGS_TO 180 · CO_VIEWED_WITH(카테고리) 62) |
+| 노드 합계 | **25,123개** (Customer 2,000 · Session 22,920 · Product 180 · Category 12 · ExitEvent 8 · Device 3) |
+| 관계 합계 | **134,588개** (VIEWED 59,181 · HAS_SESSION/USED_DEVICE/ENDED_AT 각 22,920 · CO_VIEWED_WITH(상품) 6,402 · BELONGS_TO 180 · CO_VIEWED_WITH(카테고리) 65) |
 
 Neo4j Aura Free 한도(노드 20만/관계 40만)의 **노드 3.6%, 관계 7.7%**만 사용 중이라 여유가 크다.
 (v2 문서의 "노드 ~6,750/관계 ~46,000"은 실제 적재 전 설계 단계의 추정치였다 — 이번에 실측치로 정정했다.)

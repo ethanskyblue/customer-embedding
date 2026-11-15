@@ -47,19 +47,27 @@ CONSTRAINTS = [
     "CREATE CONSTRAINT category_name IF NOT EXISTS FOR (k:Category) REQUIRE k.category IS UNIQUE",
 ]
 
-MONTHS = ["2025_07", "2025_08", "2025_09", "2025_10", "2025_11", "2025_12",
-          "2026_01", "2026_02", "2026_03", "2026_04", "2026_05", "2026_06"]
-_customer_sets = ",\n      ".join(f"c.revenue_{m} = toInteger(row.revenue_{m})" for m in MONTHS)
-
-# (이름, CSV 파일, Cypher) — 순서가 중요합니다: 노드를 먼저, 관계를 나중에.
-STEPS = [
-    ("Customer", "nodes_customers.csv", f"""
+def _customer_cypher():
+    """nodes_customers.csv 헤더의 revenue_YYYY_MM 컬럼을 그대로 Customer 속성으로 올립니다(월이 늘어나도 자동 반영)."""
+    path = os.path.join(GRAPH_DIR, "nodes_customers.csv")
+    if not os.path.exists(path):
+        sys.exit(f"CSV 파일이 없습니다: {path}\n먼저 python scripts/export_graph_csvs.py 를 실행하세요.")
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        header = next(csv.reader(f))
+    revenue_cols = [h for h in header if h.startswith("revenue_")]
+    sets = ",\n      ".join(f"c.{h} = toInteger(row.{h})" for h in revenue_cols)
+    return f"""
 UNWIND $rows AS row
 MERGE (c:Customer {{customerId: row.customerId}})
 SET c.totalAmount12m = toInteger(row.totalAmount12m),
       c.salesGrowthPct = toFloat(row.salesGrowthPct),
-      {_customer_sets}
-"""),
+      {sets}
+"""
+
+
+# (이름, CSV 파일, Cypher) — 순서가 중요합니다: 노드를 먼저, 관계를 나중에.
+STEPS = [
+    ("Customer", "nodes_customers.csv", _customer_cypher()),
     ("Session", "nodes_sessions.csv", """
 UNWIND $rows AS row
 MERGE (s:Session {sessionId: row.sessionId})

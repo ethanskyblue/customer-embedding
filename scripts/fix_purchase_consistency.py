@@ -35,6 +35,10 @@ def main():
     df = sheets["구매이력"].copy()
 
     month_cols = sorted(c for c in df.columns if c.startswith("월매출_"))
+    if "월매출_2026-07_원" in df.columns:
+        print("이미 2026-07 이후 월매출이 추가된 데이터입니다(extend_purchase_data.py 적용됨).")
+        print("이 스크립트는 12개월(2025-07~2026-06) 데이터 전용이라 다시 실행하면 파생 컬럼이 어긋납니다. 종료합니다.")
+        return
     months = [c.replace("월매출_", "").replace("_원", "") for c in month_cols]  # "2025-07" ...
 
     last_purchase_month = pd.to_datetime(df["최근_구매시점"]).dt.strftime("%Y-%m")

@@ -39,13 +39,24 @@ SNAPSHOT_DIR = os.path.join(DATA_DIR, "segment_snapshots")
 NOW = datetime.now(timezone.utc)
 RUN_MONTH = NOW.strftime("%Y-%m")
 
-# xlsx의 '구매이력' 시트(최근_구매시점, 월매출 12개월치)는 2026-07-03을 기준일로 생성된
-# 정적 합성 데이터입니다. 최근성(며칠 전에 구매했는지) 계산은 스크립트를 실제로 실행하는
-# 시점(NOW)이 아니라 이 데이터 생성 기준일에 맞춰야, 매번 실행할 때마다 "오늘"이 밀리면서
+# xlsx의 '구매이력' 시트(최근_구매시점, 월매출)는 2026-11-15를 기준일로 생성된
+# 정적 합성 데이터입니다. (월매출 컬럼은 2025-07~2026-11, 11월은 1~15일분.
+#  2026-07-03 기준이던 이전 데이터를 scripts/extend_purchase_data.py로 2026-11-15까지 늘렸습니다.)
+# 최근성(며칠 전에 구매했는지) 계산은 스크립트를 실제로 실행하는 시점(NOW)이 아니라 이 데이터 생성 기준일에 맞춰야, 매번 실행할 때마다 "오늘"이 밀리면서
 # 최근성 값이 데이터의 실제 의미와 어긋나는 문제가 생기지 않습니다.
 # (RUN_MONTH는 그대로 NOW를 씁니다 — 이건 "배치를 실제로 언제 실행했는지"를 남기는
 #  스냅샷 파일명이라 실제 실행 시점을 반영하는 게 맞습니다.)
-DATA_REFERENCE_DATE = datetime(2026, 7, 3, tzinfo=timezone.utc)
+DATA_REFERENCE_DATE = datetime(2026, 11, 15, tzinfo=timezone.utc)
+
+# 세션·이벤트 로그는 2026-06-04~2026-11-15(약 165일)까지 쌓여 있지만, 클릭 피처(세션수_30일 등)는
+# 이름 그대로 "기준일 직전 30일"의 행동입니다. 기준일 이전 30일(2026-10-17~11-15)만 사용합니다.
+BEHAVIOR_WINDOW_DAYS = 30
+
+# K-means 후보 k의 범위. 실루엣 점수가 가장 높은 k를 고릅니다.
+# 최근 30일 행동이 '활동/비활동'으로 뚜렷이 갈려서 k=2가 실루엣 최고(0.199, k=3은 0.170)이지만,
+# 기존 앱·스냅샷·추이는 growth/stable/dormant 3개 세그먼트를 전제로 하므로 최소 3으로 둡니다.
+# k=2도 허용하려면 MIN_K = 2 로 바꾸세요(이 경우 세그먼트 id는 segment_1, segment_2가 됩니다).
+MIN_K = 3
 
 EVENT_TYPES = ["홈_피드_클릭", "카테고리_이동", "검색", "상품_상세조회", "찜하기",
                "장바구니_담기", "장바구니_이탈", "결제페이지_진입", "구매완료"]
@@ -183,6 +194,13 @@ def run_pipeline():
     sheets = pd.read_excel(XLSX_PATH, sheet_name=None)
     df_session = sheets["세션_마스터"]
     df_event = sheets["이벤트_로그"]
+    window_start = pd.Timestamp(DATA_REFERENCE_DATE.date()) - pd.Timedelta(days=BEHAVIOR_WINDOW_DAYS - 1)
+    window_end = pd.Timestamp(DATA_REFERENCE_DATE.date()) + pd.Timedelta(days=1)
+    t_start = pd.to_datetime(df_session["세션_시작시각"])
+    df_session = df_session[(t_start >= window_start) & (t_start < window_end)]
+    df_event = df_event[df_event["세션ID"].isin(df_session["세션ID"])]
+    print(f"행동 로그 윈도우: {window_start.date()} ~ {DATA_REFERENCE_DATE.date()} "
+          f"(세션 {len(df_session):,}건, 이벤트 {len(df_event):,}행)")
     df_purchase = sheets["구매이력"].copy()
     df_sns = sheets["SNS광고반응"].copy()
     df_profile = sheets["고객프로필(인구통계_취향)"].copy()
@@ -228,10 +246,11 @@ def run_pipeline():
     cust_emb = PCA(n_components=12, random_state=42).fit_transform(fused)
 
     sils = []
-    for k in range(2, 11):
+    for k in range(MIN_K, 11):
         labels = KMeans(n_clusters=k, random_state=42, n_init=10).fit_predict(cust_emb)
         sils.append(silhouette_score(cust_emb, labels))
-    best_k = list(range(2, 11))[int(np.argmax(sils))]
+    print("silhouette by k:", {k: round(float(v), 3) for k, v in zip(range(MIN_K, 11), sils)})
+    best_k = list(range(MIN_K, 11))[int(np.argmax(sils))]
 
     km = KMeans(n_clusters=best_k, random_state=42, n_init=10)
     labels = km.fit_predict(cust_emb)
