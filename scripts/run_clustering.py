@@ -331,67 +331,90 @@ def run_pipeline():
     return summary, customer_segment_map
 
 
-def update_trends_and_migration(seg_ids):
-    snapshot_files = sorted(f for f in os.listdir(SNAPSHOT_DIR) if f.endswith(".json"))
-    months = [f[:-5] for f in snapshot_files]
+def _load_backfill_module():
+    """scripts/backfill_trends.py 를 경로로 직접 불러옵니다 (실행 위치와 상관없이 동작)."""
+    import importlib.util
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backfill_trends.py")
+    spec = importlib.util.spec_from_file_location("backfill_trends", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
+
+def update_trends_and_migration(seg_ids):
+    bf = _load_backfill_module()
+    snaps = bf.load_snapshots(SNAPSHOT_DIR)           # 데이터 확장 이후(>= SNAPSHOT_VALID_FROM) 스냅샷만
+    all_files = [f[:-5] for f in os.listdir(SNAPSHOT_DIR) if f.endswith(".json")]
+    skipped = sorted(m for m in all_files if m not in [x[0] for x in snaps])
+    if skipped:
+        print(f"추이에서 제외한 옛 스냅샷(데이터 확장 전 기준): {', '.join(skipped)} → 근사 추이로 대체")
+    months = [m for m, _ in snaps]
+
+    # 1) 실측 스냅샷 구간
     trends = {"months": [], **{sid: [] for sid in seg_ids}, "new_entrants": []}
     prev_map = None
-    for month in months:
-        with open(os.path.join(SNAPSHOT_DIR, f"{month}.json"), encoding="utf-8") as f:
-            snap = json.load(f)
+
+    # 2) 근사 구간(구매이력 월매출 기반). 첫 실측 스냅샷을 정답으로 학습한 분류기로 매번 다시 계산합니다.
+    backfill, assignments = None, {}
+    df_purchase = pd.read_excel(XLSX_PATH, sheet_name="구매이력")
+    if any(c.startswith("월매출_") for c in df_purchase.columns):
+        backfill, assignments, acc = bf.build_backfill(df_purchase, snaps[0][1], snaps[0][0])
+        print(f"근사 추이 분류기 일치도(교차검증): {acc:.1%}")
+        with open(os.path.join(DATA_DIR, "segment_trends_backfill.json"), "w", encoding="utf-8") as f:
+            json.dump(backfill, f, ensure_ascii=False, indent=2)
+        # 첫 실측 월 바로 전 달의 근사 배정 = 첫 실측 월의 '신규 편입/이동' 비교 기준
+        before = [m for m in assignments if m < months[0]]
+        if before:
+            prev_map = assignments[before[-1]].to_dict()
+            print(f"첫 실측 월({months[0]})의 비교 기준: 근사 배정 {before[-1]}")
+
+    baseline_map = prev_map
+    for month, snap in snaps:
         trends["months"].append(month)
         for sid in seg_ids:
             trends[sid].append(sum(1 for v in snap.values() if v == sid))
         if prev_map is None:
             trends["new_entrants"].append(len(snap))
         else:
-            changed = sum(1 for cid, seg in snap.items() if prev_map.get(cid) != seg)
-            trends["new_entrants"].append(changed)
+            trends["new_entrants"].append(sum(1 for cid, seg in snap.items() if prev_map.get(cid) != seg))
         prev_map = snap
 
-    # data/segment_trends_backfill.json 이 있으면(scripts/backfill_trends.py로 생성),
-    # 실제 스냅샷이 아직 없는 과거 구간을 근사치로 앞에 붙여줍니다.
-    # 실제 스냅샷이 있는 달과 겹치면 항상 "실제 값"이 우선합니다.
-    backfill_path = os.path.join(DATA_DIR, "segment_trends_backfill.json")
-    if os.path.exists(backfill_path):
-        with open(backfill_path, encoding="utf-8") as f:
-            backfill = json.load(f)
-        keep_idx = [i for i, m in enumerate(backfill["months"]) if m not in trends["months"]]
+    if backfill:
+        keep_idx = [i for i, m in enumerate(backfill["months"]) if m < months[0]]
         if keep_idx:
             trends["months"] = [backfill["months"][i] for i in keep_idx] + trends["months"]
             for sid in seg_ids:
-                backfill_vals = backfill.get(sid, [0] * len(backfill["months"]))
-                trends[sid] = [backfill_vals[i] for i in keep_idx] + trends[sid]
+                vals = backfill.get(sid, [0] * len(backfill["months"]))
+                trends[sid] = [vals[i] for i in keep_idx] + trends[sid]
             trends["new_entrants"] = [backfill["new_entrants"][i] for i in keep_idx] + trends["new_entrants"]
             trends["approximate_until"] = backfill["months"][keep_idx[-1]]
             trends["approximate_note"] = backfill.get("approximate_note", "")
-            print(f"근사 추이 {len(keep_idx)}개월 병합 완료 (~{trends['approximate_until']}까지 근사치)")
+            print(f"근사 추이 {len(keep_idx)}개월 병합 완료 ({backfill['months'][keep_idx[0]]}~{trends['approximate_until']})")
 
     with open(os.path.join(DATA_DIR, "segment_trends.json"), "w", encoding="utf-8") as f:
         json.dump(trends, f, ensure_ascii=False, indent=2)
 
     # migration.json은 항상 생성합니다 (server.js가 부팅 시 require()로 이 파일을 읽기 때문에,
-    # 파일이 아예 없으면 서버가 기동조차 못 합니다). 스냅샷이 1개뿐이면 "전원 자기 세그먼트 유지"로
-    # 채운 항등행렬을 기본값으로 씁니다.
+    # 파일이 아예 없으면 서버가 기동조차 못 합니다).
     matrix = {a: {b: 0 for b in seg_ids} for a in seg_ids}
-    if len(months) >= 2:
-        with open(os.path.join(SNAPSHOT_DIR, f"{months[-2]}.json"), encoding="utf-8") as f:
-            prev = json.load(f)
-        with open(os.path.join(SNAPSHOT_DIR, f"{months[-1]}.json"), encoding="utf-8") as f:
-            curr = json.load(f)
+    curr = snaps[-1][1]
+    if len(snaps) >= 2:
+        prev, label = snaps[-2][1], f"{snaps[-2][0]} -> {snaps[-1][0]} (실측)"
+    elif baseline_map is not None:
+        prev, label = baseline_map, f"{before[-1]}(근사) -> {months[-1]} (실측)"
+    else:
+        prev, label = None, None
+    if prev is not None:
         for cid, curr_seg in curr.items():
             prev_seg = prev.get(cid, curr_seg)
             if prev_seg in matrix and curr_seg in matrix[prev_seg]:
                 matrix[prev_seg][curr_seg] += 1
-        print(f"migration.json 갱신: {months[-2]} -> {months[-1]} (실측)")
+        print(f"migration.json 갱신: {label}")
     else:
-        with open(os.path.join(SNAPSHOT_DIR, f"{months[-1]}.json"), encoding="utf-8") as f:
-            curr = json.load(f)
         for seg in curr.values():
             if seg in matrix:
                 matrix[seg][seg] += 1
-        print("스냅샷이 1개뿐이라 migration.json을 항등행렬(전원 유지)로 채웠습니다 — 다음 실행부터 실제 이동량이 반영됩니다.")
+        print("비교할 이전 달이 없어 migration.json을 항등행렬(전원 유지)로 채웠습니다.")
 
     with open(os.path.join(DATA_DIR, "segment_migration.json"), "w", encoding="utf-8") as f:
         json.dump(matrix, f, ensure_ascii=False, indent=2)

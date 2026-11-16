@@ -93,6 +93,29 @@
   table.mig th { background: var(--paper); font-weight: 600; }
   table.mig td.diag { background: var(--brass-soft); font-weight: 700; }
 
+  /* compare */
+  .cmp-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .cmp-card { background: var(--paper-raised); border: 1px solid var(--line); border-top: 4px solid var(--seg-color); border-radius: 4px; padding: 16px 18px; }
+  .cmp-card .seg-name { margin-bottom: 4px; }
+  .cmp-card .oneliner { font-size: 12.5px; color: var(--ink-soft); line-height: 1.6; margin: 10px 0 12px; min-height: 60px; }
+  .cmp-link { font-size: 12px; font-weight: 600; background: none; border: none; padding: 0; cursor: pointer; text-decoration: underline; font-family: var(--font-body); }
+  .cmp-insight { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .cmp-insight .chip b { font-family: var(--font-data); }
+  .cmp-metric { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .cmp-metric:last-child { border-bottom: none; }
+  .cmp-metric-label { font-size: 12.5px; font-weight: 600; margin-bottom: 8px; }
+  .cmp-bar-row { display: grid; grid-template-columns: 130px 1fr 96px; gap: 10px; align-items: center; margin: 4px 0; font-size: 12px; }
+  .cmp-bar-name { color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cmp-bar-track { background: var(--paper); border-radius: 3px; height: 14px; overflow: hidden; }
+  .cmp-bar-fill { height: 100%; border-radius: 3px; }
+  .cmp-bar-val { font-family: var(--font-data); font-weight: 600; text-align: right; }
+  .cmp-table-wrap { overflow-x: auto; }
+  table.cmp { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 640px; }
+  table.cmp th, table.cmp td { border: 1px solid var(--line); padding: 9px 12px; text-align: left; vertical-align: top; line-height: 1.5; }
+  table.cmp thead th { background: var(--paper); font-weight: 600; }
+  table.cmp tbody th { background: var(--paper); width: 130px; font-weight: 600; color: var(--ink-soft); }
+  table.cmp .pct { color: var(--ink-faint); font-family: var(--font-data); font-size: 11px; margin-left: 4px; }
+
   /* search */
   .search-row { display: flex; gap: 10px; margin-bottom: 20px; }
   .search-input { flex: 1; padding: 10px 14px; border: 1px solid var(--line); border-radius: 3px; font-size: 14px; background: var(--paper-raised); color: var(--ink); }
@@ -129,6 +152,8 @@
     .seg-strip { grid-template-columns: 1fr; }
     .metric-grid { grid-template-columns: repeat(2, 1fr); }
     .trend-grid { grid-template-columns: 1fr; }
+    .cmp-cards { grid-template-columns: 1fr; }
+    .cmp-bar-row { grid-template-columns: 90px 1fr 80px; }
     .result-row, .result-row.head { grid-template-columns: 1fr 1fr; }
   }
 </style>
@@ -504,7 +529,7 @@ function renderTopbar() {
       </div>
     </div>
     <div class="tabs">
-      ${[["overview","세그먼트 개요"],["trends","세그먼트 추이"],["search","고객 검색"],["campaign","캠페인 관리"],["coordination","코디 위젯 미리보기"]].map(([id,label]) =>
+      ${[["overview","세그먼트 개요"],["compare","세그먼트 비교"],["trends","세그먼트 추이"],["search","고객 검색"],["campaign","캠페인 관리"],["coordination","코디 위젯 미리보기"]].map(([id,label]) =>
         `<button class="tab-btn${state.tab===id?" active":""}" onclick="setTab('${id}')">${label}</button>`).join("")}
     </div>
   `;
@@ -579,7 +604,7 @@ function renderLineChart(trends) {
 function renderTrends() {
   if (!state.trends || !state.migration) return `<div class="empty-state">불러오는 중…</div>`;
   const t = state.trends;
-  const lastMonthNew = t.new_entrants.length ? t.new_entrants[t.new_entrants.length-1] : 0;
+  const lastMonthNew = t.new_entrants.length ? (t.new_entrants[t.new_entrants.length-1] ?? 0) : 0;
   const segIds = ["growth","stable","dormant"];
   return `
     <div class="section-label">월별 세그먼트 규모 추이</div>
@@ -597,9 +622,9 @@ function renderTrends() {
       <div class="card">
         <div class="section-label" style="margin-top:0">이번 달 신규 편입</div>
         <div class="metric-value" style="font-size:30px;color:var(--brass)">${lastMonthNew}명</div>
-        <div style="font-size:12px;color:var(--ink-faint);margin-bottom:16px">최근 30일 내 처음 세그먼트가 배정된 고객</div>
+        <div style="font-size:12px;color:var(--ink-faint);margin-bottom:16px">전월과 다른 세그먼트로 배정된 고객 (첫 달은 비교 대상이 없어 –)</div>
         <ul class="cohort-list">
-          ${t.months.map((m,i) => `<li><span>${m}</span><span class="cohort-val">${t.new_entrants[i]}명</span></li>`).join("")}
+          ${t.months.map((m,i) => `<li><span>${m}</span><span class="cohort-val">${t.new_entrants[i] == null ? "–" : t.new_entrants[i] + "명"}</span></li>`).join("")}
         </ul>
       </div>
     </div>
@@ -612,6 +637,93 @@ function renderTrends() {
       </table>
       <p style="font-size:12px;color:var(--ink-faint);margin-top:10px;margin-bottom:0">대각선(음영)은 세그먼트를 유지한 고객 수, 그 외는 이동한 고객 수입니다.</p>
     </div>
+  `;
+}
+
+// ---- 세그먼트 비교 탭 ----
+const COMPARE_NUM_GROUPS = [
+  ["구매 행동", ["최근 구매까지", "월평균 구매빈도", "12개월 누적 매출", "평균 객단가", "정상가 비중", "재구매 주기"]],
+  ["사이트 행동", ["30일 세션 수", "장바구니→구매 전환율", "평균 체류시간"]],
+  ["SNS 반응", ["SNS 좋아요 수", "SNS 저장 수", "SNS 즉시이탈 수"]],
+];
+
+// "637.9만원", "12.9일", "79.2%", "0.484" 처럼 숫자로 시작하는 지표값을 숫자와 단위로 분리합니다.
+function parseMetricValue(v) {
+  const m = String(v).replace(/,/g, "").match(/^\s*(-?\d+(?:\.\d+)?)\s*(\S*)\s*$/);
+  return m ? { n: parseFloat(m[1]), unit: m[2] } : null;
+}
+
+function setActiveAndGo(id) { state.activeSegment = id; setTab("overview"); }
+
+function renderCompare() {
+  if (!state.summary) return `<div class="empty-state">불러오는 중…</div>`;
+  const order = ["growth", "stable", "dormant"];
+  const segs = order.map(id => state.summary.segments.find(s => s.id === id)).filter(Boolean);
+  if (segs.length < 2) return `<div class="empty-state">비교할 세그먼트가 2개 이상 필요합니다.</div>`;
+  const metricOf = (seg, label) => (seg.metrics.find(m => m[0] === label) || [])[1];
+  const labels = segs[0].metrics.map(m => m[0]);
+
+  // 숫자로 비교 가능한 지표 / 텍스트 지표 분리
+  const numeric = {}, textual = [];
+  labels.forEach(l => {
+    const parsed = segs.map(sg => parseMetricValue(metricOf(sg, l)));
+    if (parsed.every(Boolean)) numeric[l] = parsed; else textual.push(l);
+  });
+  const grouped = new Set(COMPARE_NUM_GROUPS.flatMap(g => g[1]));
+  const groups = COMPARE_NUM_GROUPS.map(([name, ls]) => [name, ls.filter(l => numeric[l])])
+    .concat([["기타 지표", Object.keys(numeric).filter(l => !grouped.has(l))]])
+    .filter(([, ls]) => ls.length);
+
+  // 세그먼트 간 격차가 큰 지표 3개를 자동으로 뽑아 한눈에 보기로 보여줍니다.
+  const insights = Object.entries(numeric).map(([l, ps]) => {
+    const vals = ps.map(p => p.n), hi = Math.max(...vals), lo = Math.min(...vals);
+    return { l, ratio: lo > 0 ? hi / lo : 0, hiSeg: segs[vals.indexOf(hi)], loSeg: segs[vals.indexOf(lo)] };
+  }).filter(x => x.ratio >= 1.5).sort((a, b) => b.ratio - a.ratio).slice(0, 3);
+
+  const bars = l => {
+    const ps = numeric[l], max = Math.max(...ps.map(p => p.n)) || 1;
+    return `<div class="cmp-metric"><div class="cmp-metric-label">${esc(l)}</div>${segs.map((sg, i) => `
+      <div class="cmp-bar-row">
+        <span class="cmp-bar-name">${SEGMENT_META[sg.id].name}</span>
+        <span class="cmp-bar-track"><span class="cmp-bar-fill" style="display:block;width:${Math.max(ps[i].n / max * 100, 1.5)}%;background:${SEGMENT_META[sg.id].color}"></span></span>
+        <span class="cmp-bar-val" style="color:${SEGMENT_META[sg.id].color}">${esc(metricOf(sg, l))}</span>
+      </div>`).join("")}</div>`;
+  };
+
+  const profileLabels = segs[0].profile.map(r => r[0]);
+  const profileCell = (sg, l) => { const r = sg.profile.find(x => x[0] === l); return r ? `<b>${esc(r[1])}</b>${r[2] ? `<span class="pct">${esc(r[2])}</span>` : ""}` : "–"; };
+  const head = `<thead><tr><th></th>${segs.map(sg => `<th style="color:${SEGMENT_META[sg.id].color}">${SEGMENT_META[sg.id].name}</th>`).join("")}</tr></thead>`;
+
+  return `
+    <div class="section-label" style="margin-top:20px">한눈에 비교</div>
+    <div class="cmp-cards">
+      ${segs.map(sg => `
+        <div class="cmp-card" style="--seg-color:${SEGMENT_META[sg.id].color}">
+          <div class="seg-name" style="color:${SEGMENT_META[sg.id].color}">${SEGMENT_META[sg.id].name}</div>
+          <div class="seg-meta"><span>${sg.n.toLocaleString()}명</span><span>전체의 ${sg.pct}</span></div>
+          <div class="seg-growth" style="color:${SEGMENT_META[sg.id].color}">매출 ${sg.dir === "up" ? "▲" : "▼"} ${sg.growth}</div>
+          <div class="oneliner">${esc(sg.oneLiner)}</div>
+          <button class="cmp-link" style="color:${SEGMENT_META[sg.id].color}" onclick="setActiveAndGo('${sg.id}')">세그먼트 상세 보기 →</button>
+        </div>`).join("")}
+    </div>
+    ${insights.length ? `<div class="cmp-insight">${insights.map(x =>
+      `<div class="chip"><b>${esc(x.l)}</b> · ${SEGMENT_META[x.hiSeg.id].name} <b>${esc(metricOf(x.hiSeg, x.l))}</b> vs ${SEGMENT_META[x.loSeg.id].name} <b>${esc(metricOf(x.loSeg, x.l))}</b> <span class="pct">(${x.ratio >= 100 ? "100배 이상" : x.ratio.toFixed(1) + "배"})</span></div>`).join("")}</div>` : ""}
+
+    ${groups.map(([name, ls]) => `
+      <div class="section-label">${name}</div>
+      <div class="card" style="padding-top:8px;padding-bottom:8px">${ls.map(bars).join("")}</div>`).join("")}
+
+    <div class="section-label">인구통계 · 취향 프로필</div>
+    <div class="card cmp-table-wrap"><table class="cmp">${head}<tbody>
+      ${profileLabels.map(l => `<tr><th>${esc(l)}</th>${segs.map(sg => `<td>${profileCell(sg, l)}</td>`).join("")}</tr>`).join("")}
+    </tbody></table></div>
+
+    ${textual.length ? `
+    <div class="section-label">관심 카테고리 · 이탈 지점 · 채널/캠페인 반응</div>
+    <div class="card cmp-table-wrap"><table class="cmp">${head}<tbody>
+      ${textual.map(l => `<tr><th>${esc(l)}</th>${segs.map(sg => `<td>${esc(metricOf(sg, l) || "–")}</td>`).join("")}</tr>`).join("")}
+    </tbody></table></div>` : ""}
+    <p style="font-size:12px;color:var(--ink-faint);margin-top:14px">막대 길이는 각 지표 안에서 세 세그먼트 중 가장 큰 값을 100%로 한 상대 비교입니다. 지표마다 단위가 달라 서로 다른 지표끼리는 비교하지 않습니다.</p>
   `;
 }
 
@@ -820,6 +932,7 @@ function renderPersonalModal() {
 
 function render() {
   const body = state.tab === "overview" ? renderOverview()
+             : state.tab === "compare" ? renderCompare()
              : state.tab === "trends" ? renderTrends()
              : state.tab === "search" ? renderSearch()
              : state.tab === "coordination" ? renderCoordination()
