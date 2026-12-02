@@ -1,17 +1,17 @@
 {
   "growth": {
-    "growth": 239,
-    "stable": 47,
-    "dormant": 6
+    "growth": 284,
+    "stable": 0,
+    "dormant": 0
   },
   "stable": {
-    "growth": 42,
-    "stable": 295,
-    "dormant": 18
+    "growth": 0,
+    "stable": 365,
+    "dormant": 0
   },
   "dormant": {
-    "growth": 3,
-    "stable": 23,
-    "dormant": 1327
+    "growth": 0,
+    "stable": 0,
+    "dormant": 1351
   }
 }
